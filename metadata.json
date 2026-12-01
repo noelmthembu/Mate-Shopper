@@ -1,0 +1,10 @@
+{
+  "name": "ShopMate",
+  "description": "An intelligent shopping-list assistant that tracks budgets, fetches prices via AI, and suggests cheaper alternatives.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
