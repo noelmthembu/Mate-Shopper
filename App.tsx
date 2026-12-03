@@ -142,8 +142,8 @@ const App: React.FC = () => {
       const newSummary = await processUserRequest(summary, initialPrompt);
       setSummary(newSummary);
       setError(null);
-    } catch (err) {
-      setError("Failed to initialize with AI. Please check your connection.");
+    } catch (err: any) {
+      setError(err?.message || "Failed to initialize with AI. Please check your connection.");
     } finally {
       setIsLoading(false);
     }
@@ -198,11 +198,9 @@ const App: React.FC = () => {
         saveStoreCache(cache);
         setCatalog(cache); // Update with images
         setError(null);
-    } catch (e) {
+    } catch (e: any) {
         console.error("Failed to download", e);
-        if (!isAuto) {
-             setError("Failed to download store data. Please try again.");
-        }
+        setError(e?.message || "Failed to download store data. Please try again.");
     } finally {
         setIsDownloading(false);
         setDownloadStatus('');
@@ -622,6 +620,7 @@ const App: React.FC = () => {
             {reconciliationResult && (
                 <ReconciliationModal 
                     result={reconciliationResult}
+                    currency="R"
                     onConfirm={handleConfirmReconciliation}
                     onCancel={handleCancelReconciliation}
                 />
