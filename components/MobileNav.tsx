@@ -1,37 +1,93 @@
 import React from 'react';
-import { ShoppingCart, Store, LayoutGrid, Settings, PieChart } from 'lucide-react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LayoutGrid, PieChart, ShoppingCart, Store } from 'lucide-react-native';
+import { COLORS } from '../constants/theme';
+
+export type AppTab = 'list' | 'catalog' | 'budget' | 'store';
 
 interface MobileNavProps {
-  activeTab: string;
-  onTabChange: (tab: string) => void;
+  activeTab: AppTab;
+  onTabChange: (tab: AppTab) => void;
 }
 
+const TABS: { id: AppTab; label: string; icon: typeof ShoppingCart }[] = [
+  { id: 'list', icon: ShoppingCart, label: 'List' },
+  { id: 'catalog', icon: LayoutGrid, label: 'Catalog' },
+  { id: 'budget', icon: PieChart, label: 'Budget' },
+  { id: 'store', icon: Store, label: 'Store' },
+];
+
 export const MobileNav: React.FC<MobileNavProps> = ({ activeTab, onTabChange }) => {
-  const tabs = [
-    { id: 'list', icon: ShoppingCart, label: 'List' },
-    { id: 'catalog', icon: LayoutGrid, label: 'Catalog' },
-    { id: 'budget', icon: PieChart, label: 'Budget' },
-    { id: 'store', icon: Store, label: 'Store' },
-  ];
+  const insets = useSafeAreaInsets();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-3 flex justify-between items-center lg:hidden z-50 pb-safe">
-      {tabs.map((tab) => {
+    <View
+      style={[
+        styles.bar,
+        { paddingBottom: Math.max(insets.bottom, 10) },
+      ]}
+    >
+      {TABS.map((tab) => {
         const Icon = tab.icon;
         const isActive = activeTab === tab.id;
         return (
-          <button
+          <Pressable
             key={tab.id}
-            onClick={() => onTabChange(tab.id)}
-            className={`flex flex-col items-center gap-1 transition-colors ${
-              isActive ? 'text-indigo-600' : 'text-slate-400'
-            }`}
+            onPress={() => onTabChange(tab.id)}
+            style={({ pressed }) => [
+              styles.tabButton,
+              pressed && styles.tabPressed,
+            ]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+            accessibilityLabel={tab.label}
           >
-            <Icon className={`w-6 h-6 ${isActive ? 'fill-indigo-50' : ''}`} />
-            <span className="text-[10px] font-bold uppercase tracking-wider">{tab.label}</span>
-          </button>
+            <Icon
+              size={22}
+              color={isActive ? COLORS.primary : COLORS.textLight}
+              strokeWidth={isActive ? 2.4 : 2}
+            />
+            <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
+              {tab.label}
+            </Text>
+          </Pressable>
         );
       })}
-    </nav>
+    </View>
   );
 };
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 8,
+    paddingHorizontal: 12,
+    justifyContent: 'space-around',
+    alignItems: 'center',
+  },
+  tabButton: {
+    flex: 1,
+    minHeight: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    borderRadius: 12,
+  },
+  tabPressed: {
+    opacity: 0.7,
+  },
+  tabLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: COLORS.textLight,
+  },
+  tabLabelActive: {
+    color: COLORS.primary,
+  },
+});

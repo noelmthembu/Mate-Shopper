@@ -76,6 +76,17 @@ const isValidSummary = (value: unknown): value is ShoppingListSummary => {
 async function startServer() {
   const app = express();
 
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.header("Access-Control-Allow-Origin", "*");
+    res.header("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    if (req.method === "OPTIONS") {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: "5mb" }));
 
   app.post("/api/stores/search", async (req: Request, res: Response) => {

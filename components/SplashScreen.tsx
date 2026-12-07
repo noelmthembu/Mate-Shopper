@@ -1,68 +1,215 @@
-import React, { useEffect, useState } from 'react';
-import { ShoppingBag, Sparkles } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { ShoppingBag, Sparkles } from 'lucide-react-native';
+import { COLORS } from '../constants/theme';
 
-export const SplashScreen: React.FC<{ onComplete: () => void }> = ({ onComplete }) => {
-  const [isVisible, setIsVisible] = useState(true);
+interface Props {
+  onComplete: () => void;
+}
+
+export const SplashScreen: React.FC<Props> = ({ onComplete }) => {
+  const containerOpacity = useRef(new Animated.Value(1)).current;
+  const logoScale = useRef(new Animated.Value(0.82)).current;
+  const logoOpacity = useRef(new Animated.Value(0)).current;
+  const textTranslateY = useRef(new Animated.Value(18)).current;
+  const textOpacity = useRef(new Animated.Value(0)).current;
+  const sparkleRotate = useRef(new Animated.Value(0)).current;
+  const dotAnimations = useRef([
+    new Animated.Value(1),
+    new Animated.Value(1),
+    new Animated.Value(1),
+  ]).current;
 
   useEffect(() => {
+    Animated.parallel([
+      Animated.timing(logoScale, {
+        toValue: 1,
+        duration: 450,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(logoOpacity, {
+        toValue: 1,
+        duration: 450,
+        useNativeDriver: true,
+      }),
+      Animated.timing(textTranslateY, {
+        toValue: 0,
+        duration: 450,
+        delay: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(textOpacity, {
+        toValue: 1,
+        duration: 450,
+        delay: 220,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    const spinLoop = Animated.loop(
+      Animated.timing(sparkleRotate, {
+        toValue: 1,
+        duration: 4000,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    spinLoop.start();
+
+    const dotLoops = dotAnimations.map((dot, idx) => {
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.delay(idx * 180),
+          Animated.timing(dot, {
+            toValue: 1.45,
+            duration: 400,
+            useNativeDriver: true,
+          }),
+          Animated.timing(dot, {
+            toValue: 1,
+            duration: 400,
+            useNativeDriver: true,
+          }),
+        ])
+      );
+      loop.start();
+      return loop;
+    });
+
     const timer = setTimeout(() => {
-      setIsVisible(false);
-      setTimeout(onComplete, 500); // Wait for exit animation
-    }, 2500);
-    return () => clearTimeout(timer);
-  }, [onComplete]);
+      Animated.timing(containerOpacity, {
+        toValue: 0,
+        duration: 380,
+        useNativeDriver: true,
+      }).start(() => onComplete());
+    }, 1800);
+
+    return () => {
+      clearTimeout(timer);
+      spinLoop.stop();
+      dotLoops.forEach((loop) => loop.stop());
+    };
+  }, [
+    containerOpacity,
+    dotAnimations,
+    logoOpacity,
+    logoScale,
+    onComplete,
+    sparkleRotate,
+    textOpacity,
+    textTranslateY,
+  ]);
+
+  const spinInterpolate = sparkleRotate.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
 
   return (
-    <AnimatePresence>
-      {isVisible && (
-        <motion.div
-          initial={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-indigo-600 text-white"
+    <Animated.View style={[styles.container, { opacity: containerOpacity }]}>
+      <Animated.View
+        style={[
+          styles.logoWrapper,
+          { opacity: logoOpacity, transform: [{ scale: logoScale }] },
+        ]}
+      >
+        <View style={styles.logoCard}>
+          <ShoppingBag size={56} color={COLORS.primary} strokeWidth={2.2} />
+        </View>
+        <Animated.View
+          style={[
+            styles.sparkleBadge,
+            { transform: [{ rotate: spinInterpolate }] },
+          ]}
         >
-          <motion.div
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
-            className="relative"
-          >
-            <div className="bg-white p-6 rounded-3xl shadow-2xl">
-              <ShoppingBag className="w-16 h-16 text-indigo-600" />
-            </div>
-            <motion.div
-              animate={{ rotate: 360 }}
-              transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
-              className="absolute -top-2 -right-2"
-            >
-              <Sparkles className="w-8 h-8 text-yellow-300" />
-            </motion.div>
-          </motion.div>
-          
-          <motion.div
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.3 }}
-            className="mt-8 text-center"
-          >
-            <h1 className="text-4xl font-bold tracking-tighter">ShopMate</h1>
-            <p className="text-indigo-100 mt-2 font-medium">Your Smart Shopping Assistant</p>
-          </motion.div>
+          <Sparkles size={28} color="#FDE047" strokeWidth={2.2} />
+        </Animated.View>
+      </Animated.View>
 
-          <div className="absolute bottom-12">
-            <div className="flex gap-1">
-              {[0, 1, 2].map((i) => (
-                <motion.div
-                  key={i}
-                  animate={{ scale: [1, 1.5, 1] }}
-                  transition={{ duration: 1, repeat: Infinity, delay: i * 0.2 }}
-                  className="w-2 h-2 bg-white rounded-full"
-                />
-              ))}
-            </div>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      <Animated.View
+        style={[
+          styles.titleBlock,
+          {
+            opacity: textOpacity,
+            transform: [{ translateY: textTranslateY }],
+          },
+        ]}
+      >
+        <Text style={styles.title}>ShopMate</Text>
+        <Text style={styles.subtitle}>Your Smart Shopping Assistant</Text>
+      </Animated.View>
+
+      <View style={styles.dotsRow}>
+        {dotAnimations.map((dot, idx) => (
+          <Animated.View
+            key={idx}
+            style={[styles.dot, { transform: [{ scale: dot }] }]}
+          />
+        ))}
+      </View>
+    </Animated.View>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 999,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  logoWrapper: {
+    position: 'relative',
+  },
+  logoCard: {
+    backgroundColor: COLORS.surface,
+    padding: 24,
+    borderRadius: 28,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+  sparkleBadge: {
+    position: 'absolute',
+    top: -10,
+    right: -10,
+  },
+  titleBlock: {
+    marginTop: 28,
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 36,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.8,
+  },
+  subtitle: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: COLORS.primaryLight,
+    marginTop: 6,
+  },
+  dotsRow: {
+    position: 'absolute',
+    bottom: 48,
+    flexDirection: 'row',
+    gap: 8,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+  },
+});

@@ -1,15 +1,27 @@
-import React, { useState, useEffect } from 'react';
-import { Cpu, Terminal, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ChevronDown, ChevronUp, Cpu, Terminal } from 'lucide-react-native';
+import { COLORS } from '../constants/theme';
 
 interface ThinkingConsoleProps {
   thoughtSteps?: string[];
   isOnline: boolean;
 }
 
+const getStepColor = (step: string): string => {
+  if (step.includes('[Service Started]') || step.includes('[Connected]')) return '#4ADE80';
+  if (step.includes('[NLP Tokenizer]')) return '#60A5FA';
+  if (step.includes('[Interpreter]')) return '#A5B4FC';
+  if (step.includes('[Offline Search]') || step.includes('[Registry Lookups]')) return '#D8B4FE';
+  if (step.includes('[Optimizer]') || step.includes('[Specials Finder]')) return '#FBBF24';
+  if (step.includes('[Calculations]')) return '#34D399';
+  if (step.includes('[Environment]')) return '#94A3B8';
+  return '#CBD5E1';
+};
+
 export const ThinkingConsole: React.FC<ThinkingConsoleProps> = ({ thoughtSteps, isOnline }) => {
   const [isExpanded, setIsExpanded] = useState(true);
 
-  // Auto-expand when new thoughts arrive
   useEffect(() => {
     if (thoughtSteps && thoughtSteps.length > 0) {
       setIsExpanded(true);
@@ -19,64 +31,177 @@ export const ThinkingConsole: React.FC<ThinkingConsoleProps> = ({ thoughtSteps, 
   if (!thoughtSteps || thoughtSteps.length === 0) return null;
 
   return (
-    <div id="thinking-console" className="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl shadow-indigo-950/10 overflow-hidden mb-6 transition-all duration-300">
-      {/* Console Header */}
-      <div 
-        onClick={() => setIsExpanded(!isExpanded)}
-        className="flex items-center justify-between px-4 py-3 bg-slate-950/85 border-b border-slate-800/60 cursor-pointer select-none hover:bg-slate-950 transition-colors"
+    <View style={styles.card}>
+      <Pressable
+        onPress={() => setIsExpanded((prev) => !prev)}
+        style={styles.header}
       >
-        <div className="flex items-center gap-2.5">
-          <div className="p-1.5 bg-indigo-500/10 rounded-lg">
-            <Cpu size={16} className="text-indigo-400 animate-pulse" />
-          </div>
-          <div>
-            <div className="text-xs font-bold text-slate-200 tracking-wide font-sans flex items-center gap-1.5 leading-none">
-              ShopMate Engine Console
-              {isOnline ? (
-                <span className="inline-flex items-center gap-1 bg-green-500/10 text-green-400 text-[10px] px-1.5 py-0.5 rounded font-mono font-bold tracking-normal">
-                  <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-ping" />
-                  ONLINE AI
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-400 text-[10px] px-1.5 py-0.5 rounded font-mono font-bold tracking-normal">
-                  <span className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-pulse" />
-                  LOCAL FRAMEWORK WORKING
-                </span>
-              )}
-            </div>
-            <p className="text-[10px] text-slate-500 mt-0.5 font-sans">Simulating natural-language rule execution & index query paths</p>
-          </div>
-        </div>
-        
-        <div className="flex items-center gap-2 text-slate-400 hover:text-slate-200 transition-colors">
-          <Terminal size={14} className="opacity-60" />
-          {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-        </div>
-      </div>
+        <View style={styles.headerLeft}>
+          <View style={styles.iconBox}>
+            <Cpu size={16} color="#818CF8" />
+          </View>
+          <View style={styles.titleCol}>
+            <View style={styles.titleRow}>
+              <Text style={styles.title}>ShopMate Engine Console</Text>
+              <View
+                style={[
+                  styles.statusBadge,
+                  isOnline ? styles.statusOnline : styles.statusOffline,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.statusDot,
+                    { backgroundColor: isOnline ? '#4ADE80' : '#FBBF24' },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.statusText,
+                    { color: isOnline ? '#4ADE80' : '#FBBF24' },
+                  ]}
+                >
+                  {isOnline ? 'ONLINE AI' : 'LOCAL ENGINE'}
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.subtitle} numberOfLines={1}>
+              Natural-language rule execution & catalog index lookups
+            </Text>
+          </View>
+        </View>
 
-      {/* Console Lines */}
+        <View style={styles.headerRight}>
+          <Terminal size={14} color="#94A3B8" />
+          {isExpanded ? (
+            <ChevronUp size={16} color="#94A3B8" />
+          ) : (
+            <ChevronDown size={16} color="#94A3B8" />
+          )}
+        </View>
+      </Pressable>
+
       {isExpanded && (
-        <div className="p-4 bg-slate-900/90 font-mono text-[11px] leading-relaxed text-indigo-200 max-h-72 overflow-y-auto space-y-2 selection:bg-indigo-600 selection:text-white">
-          {thoughtSteps.map((step, idx) => {
-            // Apply some smart highlighting to logs
-            let colorClass = "text-slate-300";
-            if (step.includes("[Service Started]") || step.includes("[Connected]")) colorClass = "text-green-400 font-semibold";
-            else if (step.includes("[NLP Tokenizer]")) colorClass = "text-blue-400";
-            else if (step.includes("[Interpreter]")) colorClass = "text-indigo-300";
-            else if (step.includes("[Offline Search]") || step.includes("[Registry Lookups]")) colorClass = "text-purple-300";
-            else if (step.includes("[Optimizer]") || step.includes("[Specials Finder] font-medium")) colorClass = "text-amber-400";
-            else if (step.includes("[Calculations]")) colorClass = "text-emerald-400";
-            else if (step.includes("[Environment]")) colorClass = "text-slate-400";
-
-            return (
-              <div key={idx} className="flex gap-2 items-start animate-fadeIn border-l border-indigo-500/10 pl-2.5">
-                <span className="text-indigo-500 select-none opacity-40">&gt;</span>
-                <span className={colorClass}>{step}</span>
-              </div>
-            );
-          })}
-        </div>
+        <ScrollView
+          style={styles.logScroll}
+          nestedScrollEnabled
+          contentContainerStyle={styles.logContent}
+        >
+          {thoughtSteps.map((step, idx) => (
+            <View key={idx} style={styles.logLine}>
+              <Text style={styles.promptArrow}>&gt;</Text>
+              <Text style={[styles.logText, { color: getStepColor(step) }]}>
+                {step}
+              </Text>
+            </View>
+          ))}
+        </ScrollView>
       )}
-    </div>
+    </View>
   );
 };
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: COLORS.darkBg,
+    borderWidth: 1,
+    borderColor: COLORS.darkBorder,
+    borderRadius: 16,
+    overflow: 'hidden',
+    marginBottom: 16,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: COLORS.darkHeader,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.darkBorder,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    paddingRight: 8,
+  },
+  iconBox: {
+    padding: 7,
+    borderRadius: 10,
+    backgroundColor: 'rgba(99, 102, 241, 0.14)',
+  },
+  titleCol: {
+    flex: 1,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  title: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#E2E8F0',
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  statusOnline: {
+    backgroundColor: 'rgba(34, 197, 94, 0.14)',
+  },
+  statusOffline: {
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  statusText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  subtitle: {
+    fontSize: 10,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  logScroll: {
+    maxHeight: 210,
+  },
+  logContent: {
+    padding: 14,
+    gap: 8,
+  },
+  logLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingLeft: 6,
+  },
+  promptArrow: {
+    color: '#6366F1',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  logText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    fontFamily: 'monospace',
+  },
+});

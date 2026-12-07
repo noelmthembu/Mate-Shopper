@@ -1,9 +1,33 @@
-
-import React, { useState, useEffect, useRef } from 'react';
-import { Store, Wallet, MapPin, Search, Loader2, Download, Check, Wifi, WifiOff, Cloud, ArrowRight, AlertCircle, BookOpen } from 'lucide-react';
-import { motion } from 'motion/react';
-import { searchStores, generateStoreCatalog } from '../services/geminiService';
-import { saveStoreCache, isStoreCached, getCachedStores, processCatalogImages } from '../services/storageService';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import {
+  AlertCircle,
+  ArrowRight,
+  BookOpen,
+  Check,
+  Cloud,
+  Download,
+  MapPin,
+  Search,
+  Store,
+  Wallet,
+} from 'lucide-react-native';
+import { COLORS } from '../constants/theme';
+import { generateStoreCatalog, searchStores } from '../services/geminiService';
+import { platform } from '../services/platform';
+import {
+  getCachedStores,
+  processCatalogImages,
+  saveStoreCache,
+} from '../services/storageService';
 import { StoreSuggestion } from '../types';
 
 interface Props {
@@ -15,57 +39,53 @@ export const SetupForm: React.FC<Props> = ({ onSetup, onOpenDocs }) => {
   const [storeQuery, setStoreQuery] = useState('');
   const [budget, setBudget] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  
-  // Search Results
+
   const [suggestions, setSuggestions] = useState<StoreSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
-  
-  // Location
-  const [location, setLocation] = useState<{lat: number, lng: number} | undefined>(undefined);
-  
-  // Selection State
+
+  const [location, setLocation] = useState<{ lat: number; lng: number } | undefined>(
+    undefined
+  );
   const [selectedStore, setSelectedStore] = useState<StoreSuggestion | null>(null);
-  const [savedStores, setSavedStores] = useState<{name: string, location: string}[]>([]);
-  
-  // Downloading State (track multiple downloads)
+  const [savedStores, setSavedStores] = useState<
+    { name: string; location: string; lastSynced: string }[]
+  >([]);
   const [downloadingIds, setDownloadingIds] = useState<Set<string>>(new Set());
-  
+
   const debounceTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Initialize
-  useEffect(() => {
-    refreshSavedStores();
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          setLocation({
-            lat: position.coords.latitude,
-            lng: position.coords.longitude
-          });
-        },
-        (error) => {
-          console.log("Geolocation error", error);
-        }
-      );
-    }
-  }, []);
-
-  const refreshSavedStores = () => {
-    setSavedStores(getCachedStores());
+  const refreshSavedStores = async () => {
+    const stores = await getCachedStores();
+    setSavedStores(stores);
   };
 
-  const handleStoreInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setStoreQuery(val);
+  useEffect(() => {
+    refreshSavedStores();
+    platform.getCurrentLocation().then((coords) => {
+      if (coords) setLocation(coords);
+    });
+    return () => {
+      if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    };
+  }, []);
 
+  const handleStoreInput = (val: string) => {
+    setStoreQuery(val);
     if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
 
-    if (val.length > 2) {
+    if (val.trim().length > 2) {
       setIsSearching(true);
+      setFormError(null);
       debounceTimeout.current = setTimeout(async () => {
-        const results = await searchStores(val, location);
-        setSuggestions(results);
-        setIsSearching(false);
+        try {
+          const results = await searchStores(val.trim(), location);
+          setSuggestions(results);
+        } catch (err: any) {
+          setSuggestions([]);
+          setFormError(err?.message || 'Failed to search stores. Please try again.');
+        } finally {
+          setIsSearching(false);
+        }
       }, 250);
     } else {
       setSuggestions([]);
@@ -73,229 +93,550 @@ export const SetupForm: React.FC<Props> = ({ onSetup, onOpenDocs }) => {
     }
   };
 
-  const handleDownload = async (store: StoreSuggestion, e: React.MouseEvent) => {
-    e.stopPropagation(); // Prevent selection when clicking download
+  const handleDownload = async (store: StoreSuggestion) => {
     const id = store.name + store.location;
-    
     setFormError(null);
-    setDownloadingIds(prev => new Set(prev).add(id));
-    
-    try {
-        let cache = await generateStoreCatalog(store.name, store.location);
-        saveStoreCache(cache);
-        refreshSavedStores();
+    setDownloadingIds((prev) => new Set(prev).add(id));
 
-        // Process images for offline cache in background
-        cache = await processCatalogImages(cache);
-        saveStoreCache(cache);
-        refreshSavedStores();
-    } catch (err) {
-        console.error(err);
-        setFormError(`Failed to download ${store.name}. Please check connection.`);
+    try {
+      let cache = await generateStoreCatalog(store.name, store.location);
+      await saveStoreCache(cache);
+      await refreshSavedStores();
+
+      cache = await processCatalogImages(cache);
+      await saveStoreCache(cache);
+      await refreshSavedStores();
+    } catch {
+      setFormError(`Failed to download ${store.name}. Please check connection.`);
     } finally {
-        setDownloadingIds(prev => {
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-        });
+      setDownloadingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
   const handleSelectStore = (store: StoreSuggestion) => {
     setSelectedStore(store);
-    // Auto-fill query for visual consistency if selected from list
     if (store.name !== storeQuery && suggestions.length === 0) {
-        setStoreQuery(store.name);
+      setStoreQuery(store.name);
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = () => {
     const finalBudget = parseFloat(budget);
+    if (!finalBudget || finalBudget <= 0) {
+      setFormError('Please enter a valid budget amount.');
+      return;
+    }
 
-    if (finalBudget && selectedStore) {
+    if (selectedStore) {
       onSetup(selectedStore.name, selectedStore.location, finalBudget);
-    } else if (finalBudget && storeQuery) {
-        // Fallback manual entry
-      onSetup(storeQuery, location ? 'My Location' : 'Unknown', finalBudget);
+    } else if (storeQuery.trim()) {
+      onSetup(
+        storeQuery.trim(),
+        location ? 'My Location' : 'Unknown',
+        finalBudget
+      );
     }
   };
 
-  const isSaved = (s: StoreSuggestion) => savedStores.some(saved => saved.name === s.name && saved.location === s.location);
+  const isSaved = (s: StoreSuggestion) =>
+    savedStores.some(
+      (saved) => saved.name === s.name && saved.location === s.location
+    );
+
+  const canSubmit =
+    Boolean(parseFloat(budget) > 0) &&
+    Boolean(selectedStore || storeQuery.trim().length > 0);
 
   return (
-    <div className="bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden relative">
-      <div className="bg-indigo-600 p-8 text-white relative overflow-hidden">
-        <div className="relative z-10">
-          <h2 className="text-3xl font-black mb-2 flex items-center gap-3">
-              <Cloud size={32} className="text-indigo-200" />
-              Prepare Trip
-          </h2>
-          <p className="text-indigo-100 text-sm font-medium opacity-90">
-              Search and download store data for offline use.
-          </p>
-        </div>
-        {/* Decorative Circles */}
-        <div className="absolute -right-10 -top-10 w-40 h-40 bg-white/10 rounded-full blur-3xl" />
-        <div className="absolute -left-10 -bottom-10 w-40 h-40 bg-indigo-400/20 rounded-full blur-3xl" />
-      </div>
+    <View style={styles.card}>
+      <View style={styles.hero}>
+        <View style={styles.heroTitleRow}>
+          <Cloud size={28} color={COLORS.primaryLight} />
+          <Text style={styles.heroTitle}>Prepare Trip</Text>
+        </View>
+        <Text style={styles.heroSubtitle}>
+          Search and download store data for offline use.
+        </Text>
+      </View>
 
-      <div className="p-6 md:p-8 space-y-8">
-        
-        {/* Step 1: Search & Download */}
-        <div className="space-y-4">
-          <label className="block text-xs font-black text-slate-400 uppercase tracking-widest">1. Find & Download Stores</label>
-          
+      <View style={styles.body}>
+        <View style={styles.section}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionLabel}>1. Find &amp; Download Stores</Text>
+            {location && (
+              <View style={styles.gpsBadge}>
+                <MapPin size={12} color={COLORS.emeraldDark} />
+                <Text style={styles.gpsText}>GPS Active</Text>
+              </View>
+            )}
+          </View>
+
           {formError && (
-            <div className="bg-rose-50 text-rose-700 p-3.5 rounded-xl border border-rose-100 flex items-center gap-2 text-xs font-bold leading-normal">
-              <AlertCircle size={16} className="text-rose-500 shrink-0" />
-              <span>{formError}</span>
-            </div>
+            <View style={styles.errorBox}>
+              <AlertCircle size={16} color={COLORS.rose} />
+              <Text style={styles.errorText}>{formError}</Text>
+            </View>
           )}
-          
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-            <input
-              type="text"
-              className="w-full pl-12 pr-12 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-base text-slate-900 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 transition-all placeholder-slate-400 font-medium"
+
+          <View style={styles.inputWrapper}>
+            <Search size={18} color={COLORS.textLight} style={styles.inputIcon} />
+            <TextInput
+              style={styles.input}
               placeholder="Search stores (e.g. 'Checkers')"
+              placeholderTextColor={COLORS.textLight}
               value={storeQuery}
-              onChange={handleStoreInput}
+              onChangeText={handleStoreInput}
+              returnKeyType="search"
             />
             {isSearching && (
-              <div className="absolute right-4 top-1/2 -translate-y-1/2">
-                <Loader2 className="animate-spin text-indigo-500" size={20} />
-              </div>
+              <ActivityIndicator
+                size="small"
+                color={COLORS.primary}
+                style={styles.inputSpinner}
+              />
             )}
-          </div>
+          </View>
 
-          {/* Results List */}
           {(suggestions.length > 0 || (savedStores.length > 0 && !storeQuery)) && (
-            <div className="max-h-64 overflow-y-auto border border-slate-100 rounded-2xl bg-white shadow-inner custom-scrollbar">
-               {suggestions.length > 0 ? (
-                  // Search Results
-                  suggestions.map((s, idx) => {
+            <ScrollView
+              style={styles.resultsBox}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+            >
+              {suggestions.length > 0
+                ? suggestions.map((s, idx) => {
                     const saved = isSaved(s);
                     const id = s.name + s.location;
                     const loading = downloadingIds.has(id);
-                    const isSelected = selectedStore?.name === s.name && selectedStore?.location === s.location;
+                    const isSelected =
+                      selectedStore?.name === s.name &&
+                      selectedStore?.location === s.location;
 
                     return (
-                        <div 
-                           key={idx}
-                           onClick={() => handleSelectStore(s)}
-                           className={`p-4 border-b last:border-0 border-slate-50 flex items-center justify-between cursor-pointer transition-all ${isSelected ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}
-                        >
-                            <div className="flex-1 min-w-0 pr-4">
-                                <div className={`font-bold truncate ${isSelected ? 'text-indigo-700' : 'text-slate-900'}`}>{s.name}</div>
-                                <div className="text-xs text-slate-500 truncate font-medium">{s.location}</div>
-                            </div>
+                      <Pressable
+                        key={`${id}-${idx}`}
+                        onPress={() => handleSelectStore(s)}
+                        style={[
+                          styles.resultRow,
+                          isSelected && styles.resultRowSelected,
+                        ]}
+                      >
+                        <View style={styles.resultInfo}>
+                          <Text
+                            style={[
+                              styles.resultName,
+                              isSelected && styles.resultNameSelected,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {s.name}
+                          </Text>
+                          <Text style={styles.resultLocation} numberOfLines={1}>
+                            {s.location}
+                          </Text>
+                        </View>
 
-                            <div className="flex items-center gap-3">
-                                {saved ? (
-                                    <span className="text-[10px] flex items-center gap-1 text-green-600 font-black uppercase tracking-wider bg-green-50 px-2.5 py-1.5 rounded-lg border border-green-100">
-                                        <Check size={12} />
-                                        Saved
-                                    </span>
-                                ) : (
-                                    <button 
-                                        onClick={(e) => handleDownload(s, e)}
-                                        disabled={loading}
-                                        className="text-[10px] font-black uppercase tracking-wider bg-white border border-indigo-100 text-indigo-600 hover:bg-indigo-50 px-3 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-sm"
-                                    >
-                                        {loading ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
-                                        {loading ? 'Saving' : 'Download'}
-                                    </button>
-                                )}
-                                {isSelected && <div className="w-2 h-2 bg-indigo-500 rounded-full shadow-lg shadow-indigo-200"></div>}
-                            </div>
-                        </div>
+                        {saved ? (
+                          <View style={styles.savedChip}>
+                            <Check size={12} color={COLORS.emeraldDark} />
+                            <Text style={styles.savedChipText}>Saved</Text>
+                          </View>
+                        ) : (
+                          <Pressable
+                            onPress={() => handleDownload(s)}
+                            disabled={loading}
+                            style={({ pressed }) => [
+                              styles.downloadBtn,
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            {loading ? (
+                              <ActivityIndicator size="small" color={COLORS.primary} />
+                            ) : (
+                              <Download size={13} color={COLORS.primary} />
+                            )}
+                            <Text style={styles.downloadBtnText}>
+                              {loading ? 'Saving' : 'Download'}
+                            </Text>
+                          </Pressable>
+                        )}
+                      </Pressable>
                     );
                   })
-               ) : (
-                   // Saved Stores List (Empty state or default view)
-                   savedStores.map((s, idx) => {
-                       const isSelected = selectedStore?.name === s.name && selectedStore?.location === s.location;
-                       return (
-                        <div 
-                           key={`saved-${idx}`}
-                           onClick={() => handleSelectStore({name: s.name, location: s.location})}
-                           className={`p-4 border-b last:border-0 border-slate-50 flex items-center justify-between cursor-pointer transition-all ${isSelected ? 'bg-indigo-50' : 'hover:bg-slate-50'}`}
-                        >
-                            <div className="flex-1 min-w-0">
-                                <div className={`font-bold truncate ${isSelected ? 'text-indigo-700' : 'text-slate-900'}`}>{s.name}</div>
-                                <div className="text-xs text-slate-500 truncate font-medium">{s.location}</div>
-                            </div>
-                            <div className="flex items-center gap-3">
-                                <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-1 rounded-lg font-black uppercase tracking-wider">Offline Ready</span>
-                                {isSelected && <div className="w-2 h-2 bg-indigo-500 rounded-full shadow-lg shadow-indigo-200"></div>}
-                            </div>
-                        </div>
-                       );
-                   })
-               )}
-            </div>
+                : savedStores.map((s, idx) => {
+                    const isSelected =
+                      selectedStore?.name === s.name &&
+                      selectedStore?.location === s.location;
+                    return (
+                      <Pressable
+                        key={`saved-${idx}`}
+                        onPress={() =>
+                          handleSelectStore({ name: s.name, location: s.location })
+                        }
+                        style={[
+                          styles.resultRow,
+                          isSelected && styles.resultRowSelected,
+                        ]}
+                      >
+                        <View style={styles.resultInfo}>
+                          <Text
+                            style={[
+                              styles.resultName,
+                              isSelected && styles.resultNameSelected,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {s.name}
+                          </Text>
+                          <Text style={styles.resultLocation} numberOfLines={1}>
+                            {s.location}
+                          </Text>
+                        </View>
+                        <View style={styles.offlineReadyChip}>
+                          <Text style={styles.offlineReadyText}>Offline Ready</Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+            </ScrollView>
           )}
-        </div>
+        </View>
 
-        {/* Active Store Display (if selected) */}
         {selectedStore && (
-            <motion.div 
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 flex items-center gap-4"
-            >
-                <div className="bg-white p-3 rounded-xl text-indigo-600 shadow-sm">
-                    <Store size={24} />
-                </div>
-                <div>
-                    <div className="text-[10px] text-indigo-600 font-black uppercase tracking-widest mb-1">Selected Store</div>
-                    <div className="font-bold text-slate-900 leading-tight">{selectedStore.name}</div>
-                    <div className="text-xs text-slate-500 font-medium mt-0.5">{selectedStore.location}</div>
-                </div>
-            </motion.div>
+          <View style={styles.selectedCard}>
+            <View style={styles.selectedIconBox}>
+              <Store size={22} color={COLORS.primary} />
+            </View>
+            <View style={styles.selectedTextCol}>
+              <Text style={styles.selectedKicker}>Selected Store</Text>
+              <Text style={styles.selectedName} numberOfLines={1}>
+                {selectedStore.name}
+              </Text>
+              <Text style={styles.selectedLocation} numberOfLines={1}>
+                {selectedStore.location}
+              </Text>
+            </View>
+          </View>
         )}
 
-        {/* Step 2: Budget */}
-        <div className={`space-y-4 transition-opacity duration-500 ${selectedStore ? 'opacity-100' : 'opacity-30'}`}>
-           <label className="block text-xs font-black text-slate-400 uppercase tracking-widest">2. Set Budget</label>
-           <div className="relative">
-             <Wallet className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-             <input
-               type="number"
-               required
-               min="1"
-               className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-lg text-slate-900 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 placeholder-slate-400 font-black"
-               placeholder="Total Budget (e.g. 500)"
-               value={budget}
-               onChange={(e) => setBudget(e.target.value)}
-               disabled={!selectedStore}
-             />
-           </div>
-        </div>
+        <View style={[styles.section, !selectedStore && !storeQuery.trim() && styles.dimmed]}>
+          <Text style={styles.sectionLabel}>2. Set Budget (R)</Text>
+          <View style={styles.inputWrapper}>
+            <Wallet size={18} color={COLORS.textLight} style={styles.inputIcon} />
+            <TextInput
+              style={[styles.input, styles.budgetInput]}
+              placeholder="Total Budget (e.g. 500)"
+              placeholderTextColor={COLORS.textLight}
+              value={budget}
+              onChangeText={setBudget}
+              keyboardType="decimal-pad"
+              editable={Boolean(selectedStore || storeQuery.trim())}
+            />
+          </View>
+        </View>
 
-        <button
-          onClick={handleSubmit}
-          disabled={!selectedStore || !budget}
-          className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-black py-5 rounded-2xl transition-all shadow-xl shadow-indigo-100 flex items-center justify-center gap-3 text-lg uppercase tracking-widest"
+        <Pressable
+          onPress={handleSubmit}
+          disabled={!canSubmit}
+          style={({ pressed }) => [
+            styles.submitBtn,
+            !canSubmit && styles.submitBtnDisabled,
+            pressed && canSubmit && styles.pressed,
+          ]}
         >
-          <span>Start Shopping</span>
-          <ArrowRight size={20} />
-        </button>
+          <Text
+            style={[
+              styles.submitBtnText,
+              !canSubmit && styles.submitBtnTextDisabled,
+            ]}
+          >
+            Start Shopping
+          </Text>
+          <ArrowRight
+            size={18}
+            color={canSubmit ? '#FFFFFF' : COLORS.textLight}
+          />
+        </Pressable>
 
         {onOpenDocs && (
-          <div className="text-center pt-2">
-            <button
-              type="button"
-              onClick={onOpenDocs}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer"
-            >
-              <BookOpen size={14} />
-              Read Technical Spec & Scraper Guide
-            </button>
-          </div>
+          <Pressable onPress={onOpenDocs} style={styles.docsLink}>
+            <BookOpen size={14} color={COLORS.primary} />
+            <Text style={styles.docsLinkText}>
+              Read Technical Spec &amp; Scraper Guide
+            </Text>
+          </Pressable>
         )}
-      </div>
-    </div>
+      </View>
+    </View>
   );
 };
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  hero: {
+    backgroundColor: COLORS.primary,
+    padding: 24,
+  },
+  heroTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 6,
+  },
+  heroTitle: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  heroSubtitle: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: COLORS.primaryLight,
+  },
+  body: {
+    padding: 20,
+    gap: 20,
+  },
+  section: {
+    gap: 10,
+  },
+  dimmed: {
+    opacity: 0.45,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    color: COLORS.textLight,
+  },
+  gpsBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.emeraldBg,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  gpsText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.emeraldDark,
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.roseBg,
+    borderWidth: 1,
+    borderColor: COLORS.roseBorder,
+    padding: 12,
+    borderRadius: 12,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.roseDark,
+  },
+  inputWrapper: {
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  inputIcon: {
+    position: 'absolute',
+    left: 14,
+    zIndex: 1,
+  },
+  inputSpinner: {
+    position: 'absolute',
+    right: 14,
+  },
+  input: {
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    paddingLeft: 42,
+    paddingRight: 40,
+    paddingVertical: 14,
+    fontSize: 15,
+    fontWeight: '500',
+    color: COLORS.textPrimary,
+  },
+  budgetInput: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  resultsBox: {
+    maxHeight: 220,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+  },
+  resultRow: {
+    padding: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  resultRowSelected: {
+    backgroundColor: COLORS.primaryTint,
+  },
+  resultInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  resultName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  resultNameSelected: {
+    color: COLORS.primaryDark,
+  },
+  resultLocation: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 2,
+  },
+  savedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.emeraldBg,
+    borderWidth: 1,
+    borderColor: COLORS.emeraldBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  savedChipText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.emeraldDark,
+    textTransform: 'uppercase',
+  },
+  downloadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  downloadBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.primary,
+    textTransform: 'uppercase',
+  },
+  offlineReadyChip: {
+    backgroundColor: COLORS.surfaceMuted,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  offlineReadyText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+  },
+  selectedCard: {
+    backgroundColor: COLORS.primaryTint,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    borderRadius: 16,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  selectedIconBox: {
+    backgroundColor: COLORS.surface,
+    padding: 10,
+    borderRadius: 12,
+  },
+  selectedTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  selectedKicker: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.primary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  selectedName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+    marginTop: 2,
+  },
+  selectedLocation: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+  },
+  submitBtn: {
+    minHeight: 52,
+    backgroundColor: COLORS.primary,
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  submitBtnDisabled: {
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  submitBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  submitBtnTextDisabled: {
+    color: COLORS.textLight,
+  },
+  docsLink: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  docsLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+});

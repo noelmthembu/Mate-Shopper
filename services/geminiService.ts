@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import {
   ShoppingListSummary,
   StoreSuggestion,
@@ -5,14 +6,42 @@ import {
   ReconciliationResult,
 } from "../types";
 
-const postJson = async <T>(url: string, body: unknown): Promise<T> => {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
+const getApiBaseUrl = (): string => {
+  const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  if (Platform.OS === "web") {
+    return "";
+  }
+  if (Platform.OS === "android") {
+    // Android emulator routes 10.0.2.2 to host machine's localhost:3000
+    return "http://10.0.2.2:3000";
+  }
+  return "http://localhost:3000";
+};
+
+const postJson = async <T>(path: string, body: unknown): Promise<T> => {
+  const baseUrl = getApiBaseUrl();
+  const url = `${baseUrl}${path}`;
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (networkErr: any) {
+    if (Platform.OS !== "web" && !process.env.EXPO_PUBLIC_API_URL) {
+      throw new Error(
+        `Cannot reach ShopMate server at ${url}. Set EXPO_PUBLIC_API_URL to your deployed server URL for physical Android devices.`
+      );
+    }
+    throw new Error(networkErr?.message || "Network request failed.");
+  }
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

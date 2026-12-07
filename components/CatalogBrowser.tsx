@@ -1,27 +1,36 @@
-
-import React, { useState, useMemo, useEffect } from 'react';
-import { StoreCache, ProductCatalogItem } from '../types';
-import { Search, Plus, X, Carrot, Package, Snowflake, Sparkles, Heart, Coffee, ChevronRight, Tag, Store, Download, Loader2, CreditCard, Percent } from 'lucide-react';
-
-export const getGradientForBrand = (brand: string) => {
-  const gradients = [
-    'from-indigo-500 to-purple-600',
-    'from-sky-500 to-blue-600',
-    'from-emerald-500 to-teal-600',
-    'from-rose-500 to-pink-600',
-    'from-amber-500 to-orange-600',
-    'from-violet-500 to-fuchsia-600',
-    'from-red-500 to-rose-600',
-    'from-cyan-500 to-blue-600'
-  ];
-  let hash = 0;
-  const str = brand || 'Shop';
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const index = Math.abs(hash) % gradients.length;
-  return gradients[index];
-};
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  Carrot,
+  Check,
+  Coffee,
+  CreditCard,
+  Download,
+  Heart,
+  Package,
+  Percent,
+  Plus,
+  Search,
+  Snowflake,
+  Sparkles,
+  Store,
+  Tag,
+  X,
+} from 'lucide-react-native';
+import { COLORS, getColorForBrand } from '../constants/theme';
+import { ProductCatalogItem, StoreCache } from '../types';
 
 interface Props {
   isOpen: boolean;
@@ -35,21 +44,51 @@ interface Props {
 }
 
 const CATEGORIES = [
-  { id: 'Fresh & Perishables', icon: Carrot, label: 'Fresh & Perishables', color: 'text-green-600 bg-green-50' },
-  { id: 'Pantry & Dry Goods', icon: Package, label: 'Pantry & Dry Goods', color: 'text-orange-600 bg-orange-50' },
-  { id: 'Frozen & Bakery', icon: Snowflake, label: 'Frozen & Bakery', color: 'text-blue-600 bg-blue-50' },
-  { id: 'Household & Cleaning', icon: Sparkles, label: 'Household & Cleaning', color: 'text-purple-600 bg-purple-50' },
-  { id: 'Personal Care & Health', icon: Heart, label: 'Personal Care & Health', color: 'text-pink-600 bg-pink-50' },
-  { id: 'Specialty & Miscellaneous', icon: Coffee, label: 'Specialty & Misc', color: 'text-teal-600 bg-teal-50' },
+  { id: 'Fresh & Perishables', icon: Carrot, label: 'Fresh & Perishables', bg: '#ECFDF5', color: '#059669' },
+  { id: 'Pantry & Dry Goods', icon: Package, label: 'Pantry & Dry', bg: '#FFF7ED', color: '#EA580C' },
+  { id: 'Frozen & Bakery', icon: Snowflake, label: 'Frozen & Bakery', bg: '#EFF6FF', color: '#2563EB' },
+  { id: 'Household & Cleaning', icon: Sparkles, label: 'Household', bg: '#FAF5FF', color: '#9333EA' },
+  { id: 'Personal Care & Health', icon: Heart, label: 'Personal Care', bg: '#FDF2F8', color: '#DB2777' },
+  { id: 'Specialty & Miscellaneous', icon: Coffee, label: 'Specialty', bg: '#F0FDFA', color: '#0D9488' },
 ];
 
-export const CatalogBrowser: React.FC<Props> = ({ isOpen, onClose, cache, onAddItem, isOnline, storeName, isLoading, onLoadCatalog }) => {
+const ProductBrandBadge: React.FC<{ item: ProductCatalogItem }> = ({ item }) => {
+  const [failed, setFailed] = useState(false);
+  const src = item.logoBase64 || item.logoUrl;
+  const fallbackBg = getColorForBrand(item.brand || item.name);
+  const initial = (item.brand || item.name || '?')[0].toUpperCase();
+
+  return (
+    <View style={[styles.brandBox, { backgroundColor: fallbackBg }]}>
+      <Text style={styles.brandInitial}>{initial}</Text>
+      {src && !failed && (
+        <Image
+          source={{ uri: src }}
+          style={styles.brandImage}
+          resizeMode="contain"
+          onError={() => setFailed(true)}
+        />
+      )}
+    </View>
+  );
+};
+
+export const CatalogBrowser: React.FC<Props> = ({
+  isOpen,
+  onClose,
+  cache,
+  onAddItem,
+  isOnline,
+  storeName,
+  isLoading,
+  onLoadCatalog,
+}) => {
+  const insets = useSafeAreaInsets();
   const [selectedCategory, setSelectedCategory] = useState<string>(CATEGORIES[0].id);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [addedItemIds, setAddedItemIds] = useState<Record<string, boolean>>({});
 
-  // Debounce the heavy search filter to keep typing fluid and highly responsive
   useEffect(() => {
     if (!searchQuery) {
       setDebouncedSearchQuery('');
@@ -63,250 +102,611 @@ export const CatalogBrowser: React.FC<Props> = ({ isOpen, onClose, cache, onAddI
 
   const handleAddClick = (item: ProductCatalogItem) => {
     onAddItem(item);
-    
-    // Set added transient state
-    setAddedItemIds(prev => ({ ...prev, [item.id]: true }));
-    
-    // Clear after 1 second
+    setAddedItemIds((prev) => ({ ...prev, [item.id]: true }));
     setTimeout(() => {
-      setAddedItemIds(prev => ({ ...prev, [item.id]: false }));
+      setAddedItemIds((prev) => ({ ...prev, [item.id]: false }));
     }, 1200);
   };
 
   const filteredItems = useMemo(() => {
     if (!cache) return [];
-    
     let items = cache.products;
 
-    // Filter by search matching name, brand, categories and tags
     if (debouncedSearchQuery) {
       const q = debouncedSearchQuery.toLowerCase();
-      items = items.filter(i => 
-        i.name.toLowerCase().includes(q) || 
-        i.brand.toLowerCase().includes(q) ||
-        (i.category && i.category.some(c => c.toLowerCase().includes(q))) ||
-        (i.tags && i.tags.some(t => t.toLowerCase().includes(q)))
+      items = items.filter(
+        (i) =>
+          i.name.toLowerCase().includes(q) ||
+          i.brand.toLowerCase().includes(q) ||
+          (i.category && i.category.some((c) => c.toLowerCase().includes(q))) ||
+          (i.tags && i.tags.some((t) => t.toLowerCase().includes(q)))
       );
     } else {
-      // Filter by category only if not searching
-      items = items.filter(i => i.category[0] === selectedCategory);
+      items = items.filter((i) => i.category[0] === selectedCategory);
     }
 
     return items;
   }, [cache, selectedCategory, debouncedSearchQuery]);
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-50 pb-16 lg:pb-0">
-      
-      {/* Header */}
-      <div className="bg-white px-4 py-4 shadow-sm border-b border-slate-200 flex items-center gap-4">
-        <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-xl transition-all text-slate-400 hover:text-slate-600">
-          <X size={24} />
-        </button>
-        <div className="flex-1 relative">
-           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-           <input 
-             type="text" 
-             placeholder="Search catalog..." 
-             className="w-full bg-slate-100 pl-12 pr-4 py-3 rounded-2xl focus:outline-none focus:ring-4 focus:ring-indigo-500/20 text-base font-medium"
-             value={searchQuery}
-             onChange={(e) => setSearchQuery(e.target.value)}
-             disabled={!cache}
-             autoFocus
-           />
-        </div>
-      </div>
+    <Modal
+      visible={isOpen}
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View
+        style={[
+          styles.container,
+          { paddingTop: Math.max(insets.top, 12), paddingBottom: insets.bottom },
+        ]}
+      >
+        <View style={styles.header}>
+          <Pressable
+            onPress={onClose}
+            style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
+            accessibilityLabel="Close catalog"
+          >
+            <X size={22} color={COLORS.textMuted} />
+          </Pressable>
 
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-        
-        {/* Categories: Horizontal on Mobile, Vertical on Desktop */}
+          <View style={styles.searchWrap}>
+            <Search size={18} color={COLORS.textLight} style={styles.searchIcon} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search catalog..."
+              placeholderTextColor={COLORS.textLight}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              editable={Boolean(cache)}
+            />
+            {searchQuery.length > 0 && (
+              <Pressable
+                onPress={() => setSearchQuery('')}
+                style={styles.clearSearchBtn}
+              >
+                <X size={16} color={COLORS.textLight} />
+              </Pressable>
+            )}
+          </View>
+        </View>
+
         {!searchQuery && cache && (
-          <div className="flex md:flex-col overflow-x-auto md:overflow-y-auto bg-white border-b md:border-b-0 md:border-r border-slate-200 flex-shrink-0 custom-scrollbar scrollbar-hide">
-             {CATEGORIES.map(cat => (
-               <button
-                 key={cat.id}
-                 onClick={() => setSelectedCategory(cat.id)}
-                 className={`flex flex-row md:flex-col items-center gap-3 md:gap-4 p-3 md:p-4 md:px-8 transition-all border-b-2 md:border-b-0 md:border-l-4 whitespace-nowrap min-w-max md:min-w-0 ${
-                    selectedCategory === cat.id 
-                    ? 'border-indigo-600 bg-indigo-50/50' 
-                    : 'border-transparent hover:bg-slate-50'
-                 }`}
-               >
-                 <div className={`p-2 md:p-2.5 rounded-xl shadow-sm ${cat.color}`}>
-                   <cat.icon size={18} md:size={22} />
-                 </div>
-                 <span className={`text-[9px] md:text-sm font-black uppercase tracking-widest text-center md:text-left ${selectedCategory === cat.id ? 'text-indigo-900' : 'text-slate-400'}`}>
-                    {cat.label}
-                 </span>
-               </button>
-             ))}
-          </div>
+          <View style={styles.categoryBar}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.categoryScroll}
+            >
+              {CATEGORIES.map((cat) => {
+                const Icon = cat.icon;
+                const isActive = selectedCategory === cat.id;
+                return (
+                  <Pressable
+                    key={cat.id}
+                    onPress={() => setSelectedCategory(cat.id)}
+                    style={[
+                      styles.categoryTab,
+                      isActive && styles.categoryTabActive,
+                    ]}
+                  >
+                    <View style={[styles.catIconBox, { backgroundColor: cat.bg }]}>
+                      <Icon size={16} color={cat.color} />
+                    </View>
+                    <Text
+                      style={[
+                        styles.catLabel,
+                        isActive && styles.catLabelActive,
+                      ]}
+                    >
+                      {cat.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
         )}
 
-        {/* Product Grid / Empty State */}
-        <div className="flex-1 overflow-y-auto p-3 md:p-8 bg-slate-50 custom-scrollbar">
-          {!cache ? (
-            <div className="h-full flex flex-col items-center justify-center text-center p-8">
-               <div className="bg-white p-6 rounded-3xl mb-6 shadow-xl shadow-slate-200">
-                   <Store size={48} className="text-slate-300" />
-               </div>
-               <h3 className="text-2xl font-black text-slate-900 mb-3 uppercase tracking-tighter">Catalog Not Available</h3>
-               <p className="text-slate-500 max-w-xs mb-8 text-sm font-medium leading-relaxed">
-                 {isOnline 
-                    ? `Generate a product catalog for "${storeName}" to start browsing items. This works online and offline.` 
-                    : `No offline data found for "${storeName}". Connect to the internet to load items.`}
-               </p>
-               
-               {isOnline && (
-                   <button 
-                     onClick={onLoadCatalog}
-                     disabled={isLoading}
-                     className="bg-indigo-600 text-white px-8 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-indigo-700 transition-all flex items-center gap-3 shadow-xl shadow-indigo-100 active:scale-95 transform"
-                   >
-                      {isLoading ? <Loader2 className="animate-spin" size={20} /> : <Download size={20} />}
-                      {isLoading ? 'Generating' : 'Load Catalog'}
-                   </button>
-               )}
-            </div>
-          ) : (
-            <>
-              {searchQuery && (
-                  <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 px-1">
-                      Search Results ({filteredItems.length})
-                  </h2>
-              )}
-              
-              {!searchQuery && (
-                  <h2 className="text-xl font-black text-slate-900 mb-6 px-1 flex items-center gap-3 uppercase tracking-tighter">
-                     {selectedCategory}
-                     <span className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full uppercase tracking-wider">
-                        {filteredItems.length} items
-                     </span>
-                  </h2>
-              )}
+        {!cache ? (
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIconCard}>
+              <Store size={42} color={COLORS.textLight} />
+            </View>
+            <Text style={styles.emptyHeading}>Catalog Not Available</Text>
+            <Text style={styles.emptySubtext}>
+              {isOnline
+                ? `Generate a product catalog for "${storeName}" to browse items online and offline.`
+                : `No offline data found for "${storeName}". Connect to the internet to load items.`}
+            </Text>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-6">
-                 {filteredItems.map(item => {
-                    const hasImage = item.logoBase64 || item.logoUrl;
-                    const isOnSpecial = item.specialPrice && item.specialPrice < item.price;
-                    
-                    return (
-                    <div key={item.id} className="bg-white rounded-2xl md:rounded-3xl border border-slate-100 shadow-sm p-4 md:p-5 flex flex-col justify-between hover:shadow-xl hover:shadow-slate-200 transition-all relative overflow-hidden group">
-                       
-                       {/* Special Badge */}
-                       {isOnSpecial && (
-                           <div className="absolute top-0 right-0 bg-rose-600 text-white text-[9px] md:text-[10px] font-black px-2 md:px-3 py-1 md:py-1.5 rounded-bl-xl md:rounded-bl-2xl z-10 flex items-center gap-1 md:gap-1.5 uppercase tracking-wider shadow-lg">
-                               {item.requiresLoyaltyCard && <CreditCard size={10} md:size={12} className="fill-current" />}
-                               <span>SPECIAL</span>
-                           </div>
-                       )}
+            {isOnline && (
+              <Pressable
+                onPress={onLoadCatalog}
+                disabled={isLoading}
+                style={({ pressed }) => [
+                  styles.loadBtn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                {isLoading ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Download size={18} color="#FFFFFF" />
+                )}
+                <Text style={styles.loadBtnText}>
+                  {isLoading ? 'Generating...' : 'Load Catalog'}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          <FlatList
+            data={filteredItems}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.gridContent}
+            ListHeaderComponent={
+              <View style={styles.listHeader}>
+                <Text style={styles.sectionTitle}>
+                  {searchQuery ? 'Search Results' : selectedCategory}
+                </Text>
+                <View style={styles.countChip}>
+                  <Text style={styles.countChipText}>
+                    {filteredItems.length} items
+                  </Text>
+                </View>
+              </View>
+            }
+            ListEmptyComponent={
+              <View style={styles.noItems}>
+                <Package size={44} color={COLORS.textLight} />
+                <Text style={styles.noItemsText}>No items found</Text>
+              </View>
+            }
+            renderItem={({ item }) => {
+              const isOnSpecial = Boolean(
+                item.specialPrice !== undefined && item.specialPrice < item.price
+              );
+              const isAdded = Boolean(addedItemIds[item.id]);
 
-                       <div>
-                          <div className="flex justify-between items-start mb-3 md:mb-4">
-                             {/* Brand Logo or Name */}
-                             <div className="flex items-center gap-2 md:gap-3">
-                                {hasImage ? (
-                                    <div className="w-8 h-8 md:w-10 md:h-10 rounded-lg md:rounded-xl bg-slate-50 border border-slate-100 overflow-hidden flex items-center justify-center relative">
-                                        <img 
-                                            src={item.logoBase64 || item.logoUrl} 
-                                            alt={item.brand} 
-                                            className="w-full h-full object-contain bg-white z-10 relative"
-                                            onError={(e) => {
-                                                (e.target as HTMLImageElement).style.display = 'none';
-                                                (e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden');
-                                            }}
-                                        />
-                                        <div className="hidden absolute inset-0 text-[10px] md:text-sm font-black text-white flex items-center justify-center select-none z-0">
-                                            <div className={`w-full h-full flex items-center justify-center bg-gradient-to-br ${getGradientForBrand(item.brand)}`}>
-                                               {item.brand[0]}
-                                            </div>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className={`w-8 h-8 md:w-10 md:h-10 rounded-lg md:rounded-xl bg-gradient-to-br ${getGradientForBrand(item.brand)} flex items-center justify-center text-xs md:text-sm font-black text-white uppercase tracking-wider shadow-sm select-none`}>
-                                        {item.brand[0]}
-                                    </div>
-                                )}
-                                <div className="text-[9px] md:text-[10px] font-black text-slate-400 uppercase tracking-widest truncate max-w-[80px] md:max-w-[100px]">
-                                    {item.brand}
-                                </div>
-                             </div>
-                             
-                             {item.tags.includes('house_brand') && !isOnSpecial && (
-                                <span className="text-[9px] md:text-[10px] text-amber-600 bg-amber-50 px-1.5 md:px-2 py-0.5 md:py-1 rounded-lg font-black uppercase tracking-wider border border-amber-100">House Brand</span>
-                             )}
-                          </div>
-                          
-                          <h3 className="font-bold text-slate-900 leading-tight mb-1 md:mb-2 text-base md:text-lg group-hover:text-indigo-600 transition-colors truncate">{item.name}</h3>
-                          
-                          {/* Discount Label */}
-                          {isOnSpecial && item.discountLabel && (
-                              <div className="text-[9px] md:text-[10px] text-rose-600 font-black mb-1 md:mb-2 flex items-center gap-1 md:gap-1.5 uppercase tracking-wider">
-                                  <Percent size={10} md:size={12} />
-                                  {item.discountLabel}
-                              </div>
-                          )}
+              return (
+                <View style={styles.productCard}>
+                  {isOnSpecial && (
+                    <View style={styles.specialCorner}>
+                      {item.requiresLoyaltyCard && (
+                        <CreditCard size={11} color="#FFFFFF" />
+                      )}
+                      <Text style={styles.specialCornerText}>SPECIAL</Text>
+                    </View>
+                  )}
 
-                          <div className="flex items-center gap-1.5 md:gap-2 text-[9px] md:text-[10px] text-slate-400 mb-3 md:mb-4 font-bold uppercase tracking-widest">
-                             <Tag size={10} md:size={12} className="text-slate-300" />
-                             <span className="truncate">{item.category.slice(1).join(' › ') || item.category[0]}</span>
-                          </div>
-                       </div>
-                       
-                       <div className="flex items-end justify-between mt-1 md:mt-2 pt-3 md:pt-4 border-t border-slate-50">
-                          <div>
-                             {isOnSpecial ? (
-                                 <div className="flex flex-col">
-                                    <div className="flex items-baseline gap-1.5 md:gap-2">
-                                        <div className="text-lg md:text-xl font-black text-rose-600 leading-none">R{item.specialPrice?.toFixed(2)}</div>
-                                        <div className="text-[10px] md:text-xs text-slate-400 line-through font-medium">R{item.price.toFixed(2)}</div>
-                                    </div>
-                                 </div>
-                             ) : (
-                                <div className="text-lg md:text-xl font-black text-slate-900 leading-none">R{item.price.toFixed(2)}</div>
-                             )}
-                             <div className="text-[9px] md:text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1 md:mt-1.5">R{item.unitPrice?.toFixed(2)} / {item.unit?.replace(/\d+/g, '') || 'unit'}</div>
-                          </div>
-                          <button 
-                            onClick={() => handleAddClick(item)}
-                            className={`p-2.5 md:p-3 rounded-xl md:rounded-2xl transition-all flex items-center gap-1.5 md:gap-2 shadow-lg active:scale-95 transform border select-none ${
-                              addedItemIds[item.id] 
-                              ? 'bg-emerald-600 border-emerald-500 text-white shadow-emerald-100 scale-105' 
-                              : 'bg-slate-900 border-slate-950 text-white hover:bg-indigo-600 hover:border-indigo-500 shadow-slate-100'
-                            }`}
-                          >
-                            {addedItemIds[item.id] ? (
-                              <>
-                                <svg className="w-4 h-4 md:w-5 md:h-5 animate-bounce" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" stroke="white" />
-                                </svg>
-                                <span className="text-[10px] md:text-xs font-black uppercase tracking-widest pr-0.5 md:pr-1">Added!</span>
-                              </>
-                            ) : (
-                              <>
-                                <Plus size={18} md:size={20} />
-                                <span className="text-[10px] md:text-xs font-black uppercase tracking-widest pr-0.5 md:pr-1">Add</span>
-                              </>
-                            )}
-                          </button>
-                       </div>
-                    </div>
-                    );
-                 })}
-                 
-                 {filteredItems.length === 0 && (
-                    <div className="col-span-full py-24 text-center text-slate-300">
-                        <Package className="w-16 h-16 mx-auto mb-4 opacity-20" />
-                        <p className="font-black uppercase tracking-widest text-sm">No items found</p>
-                    </div>
-                 )}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+                  <View style={styles.cardTopRow}>
+                    <View style={styles.brandGroup}>
+                      <ProductBrandBadge item={item} />
+                      <Text style={styles.brandName} numberOfLines={1}>
+                        {item.brand}
+                      </Text>
+                    </View>
+
+                    {item.tags?.includes('house_brand') && !isOnSpecial && (
+                      <View style={styles.houseBrandChip}>
+                        <Text style={styles.houseBrandText}>House Brand</Text>
+                      </View>
+                    )}
+                  </View>
+
+                  <Text style={styles.productName} numberOfLines={2}>
+                    {item.name}
+                  </Text>
+
+                  {isOnSpecial && !!item.discountLabel && (
+                    <View style={styles.discountRow}>
+                      <Percent size={12} color={COLORS.rose} />
+                      <Text style={styles.discountText}>{item.discountLabel}</Text>
+                    </View>
+                  )}
+
+                  <View style={styles.subcatRow}>
+                    <Tag size={11} color={COLORS.textLight} />
+                    <Text style={styles.subcatText} numberOfLines={1}>
+                      {item.category.slice(1).join(' › ') || item.category[0]}
+                    </Text>
+                  </View>
+
+                  <View style={styles.cardFooter}>
+                    <View>
+                      {isOnSpecial ? (
+                        <View style={styles.priceRow}>
+                          <Text style={styles.specialPrice}>
+                            R{item.specialPrice?.toFixed(2)}
+                          </Text>
+                          <Text style={styles.originalPrice}>
+                            R{item.price.toFixed(2)}
+                          </Text>
+                        </View>
+                      ) : (
+                        <Text style={styles.regularPrice}>
+                          R{item.price.toFixed(2)}
+                        </Text>
+                      )}
+                      <Text style={styles.unitPrice}>
+                        R{item.unitPrice?.toFixed(2)} /{' '}
+                        {item.unit?.replace(/\d+/g, '') || 'unit'}
+                      </Text>
+                    </View>
+
+                    <Pressable
+                      onPress={() => handleAddClick(item)}
+                      style={({ pressed }) => [
+                        styles.addBtn,
+                        isAdded && styles.addBtnSuccess,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      {isAdded ? (
+                        <>
+                          <Check size={16} color="#FFFFFF" />
+                          <Text style={styles.addBtnText}>Added!</Text>
+                        </>
+                      ) : (
+                        <>
+                          <Plus size={16} color="#FFFFFF" />
+                          <Text style={styles.addBtnText}>Add</Text>
+                        </>
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            }}
+          />
+        )}
+      </View>
+    </Modal>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  header: {
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  closeBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: COLORS.background,
+  },
+  searchWrap: {
+    flex: 1,
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  searchIcon: {
+    position: 'absolute',
+    left: 14,
+    zIndex: 1,
+  },
+  searchInput: {
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 14,
+    paddingLeft: 42,
+    paddingRight: 36,
+    paddingVertical: 11,
+    fontSize: 15,
+    fontWeight: '500',
+    color: COLORS.textPrimary,
+  },
+  clearSearchBtn: {
+    position: 'absolute',
+    right: 10,
+    padding: 6,
+  },
+  categoryBar: {
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  categoryScroll: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  categoryTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  categoryTabActive: {
+    backgroundColor: COLORS.primaryTint,
+    borderBottomColor: COLORS.primary,
+  },
+  catIconBox: {
+    padding: 6,
+    borderRadius: 8,
+  },
+  catLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    color: COLORS.textMuted,
+    letterSpacing: 0.5,
+  },
+  catLabelActive: {
+    color: COLORS.primaryDark,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 28,
+  },
+  emptyIconCard: {
+    backgroundColor: COLORS.surface,
+    padding: 22,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: 18,
+  },
+  emptyHeading: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    textTransform: 'uppercase',
+    marginBottom: 8,
+  },
+  emptySubtext: {
+    fontSize: 14,
+    color: COLORS.textMuted,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  loadBtn: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  loadBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  gridContent: {
+    padding: 16,
+    gap: 12,
+    paddingBottom: 40,
+  },
+  listHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+  },
+  countChip: {
+    backgroundColor: COLORS.primaryTint,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  countChipText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.primary,
+  },
+  noItems: {
+    alignItems: 'center',
+    paddingVertical: 64,
+    gap: 10,
+  },
+  noItemsText: {
+    fontSize: 13,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    color: COLORS.textLight,
+  },
+  productCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  specialCorner: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    backgroundColor: COLORS.rose,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderBottomLeftRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    zIndex: 2,
+  },
+  specialCornerText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  cardTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+    paddingRight: 52,
+  },
+  brandGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  brandBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandInitial: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  brandImage: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#FFFFFF',
+  },
+  brandName: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.textLight,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    flex: 1,
+  },
+  houseBrandChip: {
+    backgroundColor: COLORS.amberBg,
+    borderWidth: 1,
+    borderColor: COLORS.amberBorder,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  houseBrandText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: COLORS.amberDark,
+    textTransform: 'uppercase',
+  },
+  productName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+    marginBottom: 4,
+  },
+  discountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 4,
+  },
+  discountText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.rose,
+    textTransform: 'uppercase',
+  },
+  subcatRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 12,
+  },
+  subcatText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textLight,
+    textTransform: 'uppercase',
+    flex: 1,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+  },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+  },
+  regularPrice: {
+    fontSize: 19,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  specialPrice: {
+    fontSize: 19,
+    fontWeight: '900',
+    color: COLORS.rose,
+    fontVariant: ['tabular-nums'],
+  },
+  originalPrice: {
+    fontSize: 12,
+    color: COLORS.textLight,
+    textDecorationLine: 'line-through',
+    fontVariant: ['tabular-nums'],
+  },
+  unitPrice: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textLight,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  addBtn: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: COLORS.textPrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  addBtnSuccess: {
+    backgroundColor: COLORS.emeraldDark,
+  },
+  addBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  pressed: {
+    opacity: 0.75,
+  },
+});

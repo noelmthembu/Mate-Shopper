@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "ShopMate",
+    "slug": "shopmate",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "shopmate",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#4F46E5",
+      "resizeMode": "contain"
+    },
+    "android": {
+      "package": "com.shopmate.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#4F46E5"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
+      ],
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow ShopMate to use your location to discover nearby grocery stores and specials."
+        }
+      ]
+    ]
+  }
+}

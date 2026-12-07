@@ -1,8 +1,17 @@
-
-import React from 'react';
-import { ShoppingListItem, AlternativeItem } from '../types';
-import { Trash2, AlertTriangle, ArrowDown, Tag, Plus, Minus, Search, CornerDownRight, CreditCard, Percent } from 'lucide-react';
-import { getGradientForBrand } from './CatalogBrowser';
+import React, { useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  CornerDownRight,
+  CreditCard,
+  Minus,
+  Percent,
+  Plus,
+  Search,
+  Tag,
+  Trash2,
+} from 'lucide-react-native';
+import { COLORS, getColorForBrand } from '../constants/theme';
+import { AlternativeItem, ShoppingListItem } from '../types';
 
 interface Props {
   items: ShoppingListItem[];
@@ -14,214 +23,609 @@ interface Props {
   onFindAlternatives: (id: string) => void;
 }
 
-const PriorityBadge = ({ level }: { level: string }) => {
-  const colors = {
-    essential: 'bg-red-100 text-red-800 border-red-200',
-    high: 'bg-orange-100 text-orange-800 border-orange-200',
-    normal: 'bg-blue-100 text-blue-800 border-blue-200',
-    low: 'bg-gray-100 text-gray-800 border-gray-200',
-  };
+const getPriorityColors = (level: string) => {
+  switch (level) {
+    case 'essential':
+      return { bg: '#FEE2E2', text: '#991B1B', border: '#FECACA' };
+    case 'high':
+      return { bg: '#FFEDD5', text: '#9A3412', border: '#FED7AA' };
+    case 'low':
+      return { bg: '#F1F5F9', text: '#334155', border: '#E2E8F0' };
+    default:
+      return { bg: '#DBEAFE', text: '#1E40AF', border: '#BFDBFE' };
+  }
+};
+
+const ItemLogo: React.FC<{ item: ShoppingListItem }> = ({ item }) => {
+  const [failed, setFailed] = useState(false);
+  const src = item.logoBase64 || item.logoUrl;
+  const fallbackBg = getColorForBrand(item.brand || item.name);
+  const initial = (item.brand || item.name || '?')[0].toUpperCase();
+
   return (
-    <span className={`text-xs px-2 py-0.5 rounded-full border font-medium uppercase ${colors[level as keyof typeof colors]}`}>
-      {level}
-    </span>
+    <View style={[styles.avatar, { backgroundColor: fallbackBg }]}>
+      <Text style={styles.avatarInitial}>{initial}</Text>
+      {src && !failed && (
+        <Image
+          source={{ uri: src }}
+          style={styles.avatarImage}
+          resizeMode="contain"
+          onError={() => setFailed(true)}
+        />
+      )}
+    </View>
   );
 };
 
-const ConfidenceDot = ({ level }: { level: string }) => {
-  const colors = {
-    High: 'bg-green-500',
-    Medium: 'bg-yellow-500',
-    Low: 'bg-red-500',
-  };
-  return (
-    <div className="flex items-center gap-1 text-[10px] text-gray-500" title={`Price Confidence: ${level}`}>
-      <div className={`w-2 h-2 rounded-full ${colors[level as keyof typeof colors]}`} />
-      <span>{level} Conf.</span>
-    </div>
-  );
-};
-
-export const ShoppingList: React.FC<Props> = ({ items, alternatives, currency, onRemove, onUpdateQuantity, onApplyAlternative, onFindAlternatives }) => {
+export const ShoppingList: React.FC<Props> = ({
+  items,
+  alternatives,
+  currency,
+  onRemove,
+  onUpdateQuantity,
+  onApplyAlternative,
+  onFindAlternatives,
+}) => {
   if (items.length === 0) {
     return (
-      <div className="text-center py-12 text-gray-400">
-        <Tag className="w-12 h-12 mx-auto mb-3 opacity-20" />
-        <p>Your list is empty.</p>
-        <p className="text-sm">Type below or use the browser to add items.</p>
-      </div>
+      <View style={styles.emptyContainer}>
+        <Tag size={44} color={COLORS.textLight} />
+        <Text style={styles.emptyTitle}>Your list is empty</Text>
+        <Text style={styles.emptySubtitle}>
+          Type a request below or open Catalog to browse items.
+        </Text>
+      </View>
     );
   }
 
   return (
-    <div className="space-y-4 pb-24">
+    <View style={styles.listWrapper}>
       {items.map((item) => {
-        const itemAlts = alternatives.filter(a => a.forItemId === item.itemId);
-        // Determine active price logic
-        const isOnSpecial = item.specialPrice !== undefined && item.specialPrice < item.price;
-        const displayPrice = isOnSpecial ? item.specialPrice! : item.price;
-        const totalDisplayPrice = displayPrice * (item.quantity || 1);
-        
+        const itemAlts = alternatives.filter((a) => a.forItemId === item.itemId);
+        const isOnSpecial =
+          item.specialPrice !== undefined && item.specialPrice < item.price;
+        const priorityColors = getPriorityColors(item.priority);
+        const lastCategory = item.category?.[item.category.length - 1] || 'Item';
+
         return (
-          <div key={item.itemId} className="relative group">
-            
-            {/* Main Item Card */}
-            <div className={`bg-white p-3 md:p-4 rounded-2xl shadow-sm border relative z-10 flex gap-3 md:gap-4 ${isOnSpecial ? 'border-rose-100 ring-1 ring-rose-50' : 'border-slate-100'}`}>
-               
-               {/* Logo Image with Fallback */}
-               <div className="flex-shrink-0">
-                  <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl overflow-hidden flex items-center justify-center relative select-none shadow-sm bg-gradient-to-br ${getGradientForBrand(item.brand || item.name)}`}>
-                      {/* Fallback Initial */}
-                      <span className="text-white font-black text-sm md:text-base absolute inset-0 flex items-center justify-center z-0 uppercase">
-                          {(item.brand || item.name || '?')[0]}
-                      </span>
+          <View key={item.itemId} style={styles.itemGroup}>
+            <View
+              style={[
+                styles.card,
+                isOnSpecial ? styles.cardSpecial : styles.cardDefault,
+              ]}
+            >
+              <ItemLogo item={item} />
 
-                      {/* Image Layer */}
-                      {(item.logoBase64 || item.logoUrl) && (
-                          <img 
-                             src={item.logoBase64 || item.logoUrl} 
-                             alt={item.brand || item.name}
-                             className="w-full h-full object-contain relative z-10 bg-white" 
-                             onError={(e) => (e.target as HTMLImageElement).style.display = 'none'}
-                          />
-                      )}
-                  </div>
-               </div>
+              <View style={styles.cardBody}>
+                <View style={styles.topRow}>
+                  <View style={styles.infoCol}>
+                    <View style={styles.metaRow}>
+                      <View
+                        style={[
+                          styles.priorityChip,
+                          {
+                            backgroundColor: priorityColors.bg,
+                            borderColor: priorityColors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.priorityText,
+                            { color: priorityColors.text },
+                          ]}
+                        >
+                          {item.priority}
+                        </Text>
+                      </View>
 
-              <div className="flex-1 min-w-0">
-                  <div className="flex justify-between items-start mb-1 md:mb-2">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-1 mb-1">
-                        <PriorityBadge level={item.priority} />
-                        <span className="text-[9px] md:text-[10px] text-slate-400 font-bold uppercase tracking-wider">{item.category[item.category.length - 1]}</span>
-                        {isOnSpecial && (
-                            <span className="flex items-center gap-1 text-[9px] md:text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-lg border border-rose-100">
-                                {item.requiresLoyaltyCard ? <CreditCard size={10} /> : <Percent size={10} />}
-                                {item.discountLabel || "Special"}
-                            </span>
-                        )}
-                      </div>
-                      <h3 className="font-bold text-slate-800 leading-tight truncate text-sm md:text-base">{item.name}</h3>
-                    </div>
-                    
-                    <div className="text-right pl-2 md:pl-3">
-                      {isOnSpecial ? (
-                          <div className="flex flex-col items-end">
-                             <div className="font-black text-base md:text-lg text-rose-600 leading-none">
-                                {currency}{item.specialPrice?.toFixed(2)}
-                             </div>
-                             <div className="text-[9px] md:text-[10px] text-slate-400 line-through mt-0.5 font-medium">
-                                {currency}{item.price.toFixed(2)}
-                             </div>
-                          </div>
-                      ) : (
-                          <div className="font-black text-base md:text-lg text-slate-900 leading-none">
-                            {currency}{item.price.toFixed(2)}
-                          </div>
-                      )}
-                      
-                      {item.unitPrice && (
-                        <div className="text-[9px] md:text-[10px] text-slate-400 font-medium mt-0.5">
-                          {currency}{item.unitPrice.toFixed(2)} / unit
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                      <Text style={styles.categoryLabel} numberOfLines={1}>
+                        {lastCategory}
+                      </Text>
 
-                  {/* Quantity & Meta Row */}
-                  <div className="flex justify-between items-center mt-2 md:mt-3">
-                      <div className="flex items-center gap-2 md:gap-3">
-                        <div className="flex items-center bg-slate-50 rounded-xl border border-slate-200 shadow-sm h-8 md:h-9 overflow-hidden">
-                            <button 
-                                onClick={(e) => { e.stopPropagation(); onUpdateQuantity(item.itemId, item.quantity - 1); }}
-                                disabled={item.quantity <= 1}
-                                className="px-3 md:px-2 h-full hover:bg-slate-100 text-slate-600 disabled:opacity-30 transition-colors border-r border-slate-200 flex items-center justify-center"
-                                aria-label="Decrease quantity"
-                            >
-                                <Minus size={14} />
-                            </button>
-                            <span className="text-xs font-bold w-7 md:w-8 text-center text-slate-900 select-none flex items-center justify-center">{item.quantity}</span>
-                            <button 
-                                onClick={(e) => { e.stopPropagation(); onUpdateQuantity(item.itemId, item.quantity + 1); }}
-                                className="px-3 md:px-2 h-full hover:bg-slate-100 text-slate-600 transition-colors border-l border-slate-200 flex items-center justify-center"
-                                aria-label="Increase quantity"
-                            >
-                                <Plus size={14} />
-                            </button>
-                        </div>
-                        
-                        <div className="text-[9px] md:text-[10px] text-slate-500 flex items-center gap-1.5 leading-none font-bold uppercase tracking-wider">
-                          {item.brand && <span className="text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded-lg border border-slate-200 hidden xs:inline-block">{item.brand}</span>}
-                          {item.unit && <span>{item.unit}</span>}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                           {itemAlts.length === 0 && (
-                             <button 
-                                onClick={() => onFindAlternatives(item.itemId)}
-                                className="flex items-center gap-1 text-[9px] md:text-[10px] text-indigo-600 font-bold uppercase tracking-wider hover:bg-indigo-50 px-2 md:px-3 py-1.5 rounded-xl transition-colors"
-                              >
-                                <Search size={14} />
-                                <span className="hidden xs:inline">Find Cheaper</span>
-                                <span className="xs:hidden">Cheaper</span>
-                              </button>
+                      {isOnSpecial && (
+                        <View style={styles.specialChip}>
+                          {item.requiresLoyaltyCard ? (
+                            <CreditCard size={10} color={COLORS.rose} />
+                          ) : (
+                            <Percent size={10} color={COLORS.rose} />
                           )}
-                          <button 
-                            onClick={() => onRemove(item.itemId)}
-                            className="text-slate-300 hover:text-rose-500 transition-colors p-2"
-                            aria-label="Remove item"
-                          >
-                            <Trash2 size={18} />
-                          </button>
-                      </div>
-                  </div>
-              </div>
-            </div>
+                          <Text style={styles.specialText} numberOfLines={1}>
+                            {item.discountLabel || 'Special'}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
 
-            {/* Alternatives "Tree" View */}
-            {itemAlts.length > 0 && (
-              <div className="ml-10 pl-6 pt-2 pb-2 border-l-2 border-dashed border-gray-300 space-y-2 relative -mt-1">
-                 {/* Visual Connector for first item to look seamless */}
-                 {itemAlts.map((alt, idx) => (
-                    <div 
-                      key={`${alt.altItem.itemId}-${idx}`}
-                      className="bg-green-50 rounded-xl p-3 flex items-center justify-between group cursor-pointer hover:bg-green-100 transition-all border border-green-100 shadow-sm relative"
-                      onClick={() => onApplyAlternative(alt)}
+                    <Text style={styles.itemName} numberOfLines={2}>
+                      {item.name}
+                    </Text>
+                  </View>
+
+                  <View style={styles.priceCol}>
+                    {isOnSpecial ? (
+                      <>
+                        <Text style={styles.specialPriceText}>
+                          {currency}
+                          {item.specialPrice?.toFixed(2)}
+                        </Text>
+                        <Text style={styles.strikePriceText}>
+                          {currency}
+                          {item.price.toFixed(2)}
+                        </Text>
+                      </>
+                    ) : (
+                      <Text style={styles.regularPriceText}>
+                        {currency}
+                        {item.price.toFixed(2)}
+                      </Text>
+                    )}
+
+                    {!!item.unitPrice && (
+                      <Text style={styles.unitPriceText}>
+                        {currency}
+                        {item.unitPrice.toFixed(2)} / unit
+                      </Text>
+                    )}
+                  </View>
+                </View>
+
+                <View style={styles.bottomRow}>
+                  <View style={styles.qtyAndBrandRow}>
+                    <View style={styles.stepper}>
+                      <Pressable
+                        onPress={() =>
+                          onUpdateQuantity(item.itemId, item.quantity - 1)
+                        }
+                        disabled={item.quantity <= 1}
+                        style={({ pressed }) => [
+                          styles.stepperBtn,
+                          styles.stepperBtnLeft,
+                          item.quantity <= 1 && styles.stepperDisabled,
+                          pressed && styles.pressedFade,
+                        ]}
+                        accessibilityLabel="Decrease quantity"
+                      >
+                        <Minus size={14} color={COLORS.textSecondary} />
+                      </Pressable>
+
+                      <Text style={styles.qtyText}>{item.quantity}</Text>
+
+                      <Pressable
+                        onPress={() =>
+                          onUpdateQuantity(item.itemId, item.quantity + 1)
+                        }
+                        style={({ pressed }) => [
+                          styles.stepperBtn,
+                          styles.stepperBtnRight,
+                          pressed && styles.pressedFade,
+                        ]}
+                        accessibilityLabel="Increase quantity"
+                      >
+                        <Plus size={14} color={COLORS.textSecondary} />
+                      </Pressable>
+                    </View>
+
+                    <View style={styles.brandUnitWrap}>
+                      {!!item.brand && (
+                        <View style={styles.brandChip}>
+                          <Text style={styles.brandChipText} numberOfLines={1}>
+                            {item.brand}
+                          </Text>
+                        </View>
+                      )}
+                      {!!item.unit && (
+                        <Text style={styles.unitText} numberOfLines={1}>
+                          {item.unit}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+
+                  <View style={styles.actionsRow}>
+                    {itemAlts.length === 0 && (
+                      <Pressable
+                        onPress={() => onFindAlternatives(item.itemId)}
+                        style={({ pressed }) => [
+                          styles.cheaperBtn,
+                          pressed && styles.pressedFade,
+                        ]}
+                      >
+                        <Search size={14} color={COLORS.primary} />
+                        <Text style={styles.cheaperBtnText}>Cheaper</Text>
+                      </Pressable>
+                    )}
+
+                    <Pressable
+                      onPress={() => onRemove(item.itemId)}
+                      style={({ pressed }) => [
+                        styles.removeBtn,
+                        pressed && styles.pressedFade,
+                      ]}
+                      accessibilityLabel="Remove item"
                     >
-                      {/* Tree Branch Connector */}
-                      <div className="absolute -left-[26px] top-1/2 w-6 h-[2px] bg-gray-300 border-b border-dashed"></div>
-                      <div className="absolute -left-[34px] top-1/2 -mt-2 text-gray-300 bg-gray-50 rounded-full p-0.5 z-0">
-                         <CornerDownRight size={14} />
-                      </div>
+                      <Trash2 size={18} color={COLORS.textLight} />
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            </View>
 
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                           <span className="text-xs font-bold text-green-700 bg-green-200 px-1.5 py-0.5 rounded">
-                             Save {currency}{alt.savings.toFixed(2)}
-                           </span>
-                           <span className="text-[10px] text-green-600 font-medium">
-                              ({alt.savingsPercent}% off)
-                           </span>
-                        </div>
-                        <div className="font-medium text-gray-800 text-sm">{alt.altItem.name}</div>
-                        {alt.altItem.brand && (
-                           <div className="text-[10px] text-gray-500 uppercase font-semibold tracking-wide mt-0.5">
-                              {alt.altItem.brand}
-                           </div>
-                        )}
-                      </div>
+            {itemAlts.length > 0 && (
+              <View style={styles.altTree}>
+                {itemAlts.map((alt, idx) => (
+                  <Pressable
+                    key={`${alt.altItem.itemId}-${idx}`}
+                    onPress={() => onApplyAlternative(alt)}
+                    style={({ pressed }) => [
+                      styles.altCard,
+                      pressed && styles.pressedFade,
+                    ]}
+                  >
+                    <View style={styles.altBranchIcon}>
+                      <CornerDownRight size={14} color={COLORS.emeraldDark} />
+                    </View>
+                    <View style={styles.altBody}>
+                      <View style={styles.altBadgeRow}>
+                        <View style={styles.savingsPill}>
+                          <Text style={styles.savingsPillText}>
+                            Save {currency}
+                            {alt.savings.toFixed(2)}
+                          </Text>
+                        </View>
+                        <Text style={styles.savingsPercent}>
+                          ({alt.savingsPercent}% off)
+                        </Text>
+                      </View>
+                      <Text style={styles.altName} numberOfLines={2}>
+                        {alt.altItem.name}
+                      </Text>
+                      {!!alt.altItem.brand && (
+                        <Text style={styles.altBrand}>{alt.altItem.brand}</Text>
+                      )}
+                    </View>
 
-                      <button className="text-xs bg-white text-green-700 px-3 py-1.5 rounded-lg shadow-sm border border-green-200 font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity">
-                        Swap Item
-                      </button>
-                    </div>
-                 ))}
-              </div>
+                    <View style={styles.swapBtn}>
+                      <Text style={styles.swapBtnText}>Swap</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
             )}
-          </div>
+          </View>
         );
       })}
-    </div>
+    </View>
   );
 };
+
+const styles = StyleSheet.create({
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
+    paddingHorizontal: 24,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+    marginTop: 12,
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: COLORS.textLight,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  listWrapper: {
+    gap: 14,
+  },
+  itemGroup: {
+    gap: 8,
+  },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 12,
+  },
+  cardDefault: {
+    borderColor: COLORS.border,
+  },
+  cardSpecial: {
+    borderColor: COLORS.roseBorder,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  avatarInitial: {
+    color: '#FFFFFF',
+    fontWeight: '900',
+    fontSize: 16,
+  },
+  avatarImage: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#FFFFFF',
+  },
+  cardBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  infoCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  priorityChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  priorityText: {
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  categoryLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    color: COLORS.textLight,
+    letterSpacing: 0.4,
+    maxWidth: 120,
+  },
+  specialChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.roseBg,
+    borderWidth: 1,
+    borderColor: COLORS.roseBorder,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  specialText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.rose,
+  },
+  itemName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    lineHeight: 20,
+  },
+  priceCol: {
+    alignItems: 'flex-end',
+  },
+  regularPriceText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  specialPriceText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: COLORS.rose,
+    fontVariant: ['tabular-nums'],
+  },
+  strikePriceText: {
+    fontSize: 11,
+    color: COLORS.textLight,
+    textDecorationLine: 'line-through',
+    fontVariant: ['tabular-nums'],
+  },
+  unitPriceText: {
+    fontSize: 10,
+    color: COLORS.textLight,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  bottomRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    gap: 8,
+  },
+  qtyAndBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    height: 38,
+    overflow: 'hidden',
+  },
+  stepperBtn: {
+    width: 36,
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperBtnLeft: {
+    borderRightWidth: 1,
+    borderRightColor: COLORS.border,
+  },
+  stepperBtnRight: {
+    borderLeftWidth: 1,
+    borderLeftColor: COLORS.border,
+  },
+  stepperDisabled: {
+    opacity: 0.35,
+  },
+  qtyText: {
+    minWidth: 28,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  brandUnitWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  brandChip: {
+    backgroundColor: COLORS.surfaceMuted,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 6,
+    maxWidth: 96,
+  },
+  brandChipText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+  },
+  unitText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  cheaperBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 38,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: COLORS.primaryTint,
+  },
+  cheaperBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+    textTransform: 'uppercase',
+  },
+  removeBtn: {
+    minWidth: 40,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+  },
+  pressedFade: {
+    opacity: 0.7,
+  },
+  altTree: {
+    marginLeft: 20,
+    paddingLeft: 14,
+    borderLeftWidth: 2,
+    borderLeftColor: COLORS.border,
+    gap: 8,
+  },
+  altCard: {
+    backgroundColor: COLORS.emeraldBg,
+    borderWidth: 1,
+    borderColor: COLORS.emeraldBorder,
+    borderRadius: 14,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  altBranchIcon: {
+    padding: 4,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+  },
+  altBody: {
+    flex: 1,
+  },
+  altBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 3,
+  },
+  savingsPill: {
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  savingsPillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.emeraldDark,
+  },
+  savingsPercent: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.emeraldDark,
+  },
+  altName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  altBrand: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    marginTop: 2,
+  },
+  swapBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: COLORS.emeraldBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  swapBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.emeraldDark,
+  },
+});
