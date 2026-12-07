@@ -13,7 +13,12 @@ const getApiBaseUrl = (): string => {
       : "";
   const configured = typeof rawConfigured === "string" ? rawConfigured.trim() : "";
   if (configured) {
-    return configured.replace(/\/+$/, "");
+    try {
+      const url = new URL(configured);
+      return `${url.protocol}//${url.host}`;
+    } catch {
+      return configured.replace(/\/+$/, "");
+    }
   }
   if (Platform.OS === "web") {
     if (
@@ -25,7 +30,6 @@ const getApiBaseUrl = (): string => {
     return "";
   }
   if (Platform.OS === "android") {
-    // Android emulator routes 10.0.2.2 to host machine's localhost:3000
     return "http://10.0.2.2:3000";
   }
   return "http://localhost:3000";
