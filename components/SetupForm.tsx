@@ -106,8 +106,10 @@ export const SetupForm: React.FC<Props> = ({ onSetup, onOpenDocs }) => {
       cache = await processCatalogImages(cache);
       await saveStoreCache(cache);
       await refreshSavedStores();
-    } catch {
-      setFormError(`Failed to download ${store.name}. Please check connection.`);
+    } catch (err: any) {
+      setFormError(
+        err?.message || `Failed to download ${store.name}. Please check connection.`
+      );
     } finally {
       setDownloadingIds((prev) => {
         const next = new Set(prev);

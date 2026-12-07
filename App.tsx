@@ -23,6 +23,7 @@ import {
   Send,
   Sparkles,
   Store,
+  X,
 } from 'lucide-react-native';
 import { BudgetOverview } from './components/BudgetOverview';
 import { CatalogBrowser } from './components/CatalogBrowser';
@@ -204,7 +205,7 @@ const ShopMateContent: React.FC = () => {
         setCatalog(nextCache);
         setError(null);
       } catch (e: any) {
-        console.error('Failed to download', e);
+        console.warn('Catalog download warning:', e?.message || e);
         setError(
           e?.message || 'Failed to download store data. Please try again.'
         );
@@ -406,8 +407,8 @@ const ShopMateContent: React.FC = () => {
           setError('Offline data missing or mismatch. Check your store settings.');
         }
       }
-    } catch {
-      setError('Failed to find alternatives. Try again.');
+    } catch (err: any) {
+      setError(err?.message || 'Failed to find alternatives. Try again.');
     } finally {
       setIsLoading(false);
     }
@@ -550,6 +551,13 @@ const ShopMateContent: React.FC = () => {
             <View style={styles.errorBanner}>
               <AlertCircle size={18} color={COLORS.rose} />
               <Text style={styles.errorText}>{error}</Text>
+              <Pressable
+                onPress={() => setError(null)}
+                accessibilityLabel="Dismiss error"
+                style={{ padding: 4 }}
+              >
+                <X size={16} color={COLORS.roseDark} />
+              </Pressable>
             </View>
           )}
 

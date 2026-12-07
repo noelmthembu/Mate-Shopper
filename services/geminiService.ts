@@ -7,11 +7,21 @@ import {
 } from "../types";
 
 const getApiBaseUrl = (): string => {
-  const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
+  const rawConfigured =
+    typeof process !== "undefined" && process.env
+      ? process.env.EXPO_PUBLIC_API_URL
+      : "";
+  const configured = typeof rawConfigured === "string" ? rawConfigured.trim() : "";
   if (configured) {
     return configured.replace(/\/+$/, "");
   }
   if (Platform.OS === "web") {
+    if (
+      typeof window !== "undefined" &&
+      (window.location.port === "8081" || window.location.port === "4173")
+    ) {
+      return `${window.location.protocol}//${window.location.hostname}:3000`;
+    }
     return "";
   }
   if (Platform.OS === "android") {
@@ -43,11 +53,25 @@ const postJson = async <T>(path: string, body: unknown): Promise<T> => {
     throw new Error(networkErr?.message || "Network request failed.");
   }
 
-  const data = await response.json().catch(() => ({}));
+  const rawText = await response.text().catch(() => "");
+  let data: Record<string, unknown> = {};
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      data = {};
+    }
+  }
+
   if (!response.ok) {
+    const contentType = response.headers.get("content-type") || "unknown";
+    const resUrl = response.url || url;
+    const snippet = rawText.replace(/\s+/g, " ").trim().slice(0, 140);
     const message =
       data && typeof data.error === "string"
         ? data.error
+        : response.status === 404
+        ? `API endpoint ${path} returned 404 (url=${resUrl}, type=${contentType}${snippet ? `, body=${snippet}` : ""}). Please refresh the app or ensure the ShopMate server is running.`
         : `Request failed with status ${response.status}`;
     throw new Error(message);
   }

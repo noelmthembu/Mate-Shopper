@@ -133,8 +133,10 @@ export const StoreSelector: React.FC<Props> = ({
         `Successfully ${isUpdate ? 'updated' : 'downloaded'} offline catalog for ${name}!`
       );
       setTimeout(() => setSuccessMessage(null), 4000);
-    } catch {
-      setErrorMessage('Failed to download store data. Please try again.');
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message || 'Failed to download store data. Please try again.'
+      );
     } finally {
       setIsDownloading(null);
     }

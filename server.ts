@@ -13,7 +13,16 @@ import type { ShoppingListSummary } from "./types.ts";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+const getCliPort = (): number | undefined => {
+  const idx = process.argv.indexOf("--port");
+  if (idx !== -1 && process.argv[idx + 1]) {
+    const parsed = Number(process.argv[idx + 1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return undefined;
+};
+
+const PORT = getCliPort() || Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === "production";
 
 const getErrorStatusAndMessage = (err: unknown): { status: number; message: string } => {
@@ -191,6 +200,14 @@ async function startServer() {
       const { status, message } = getErrorStatusAndMessage(err);
       res.status(status).json({ error: message });
     }
+  });
+
+  app.get("/api/health", (_req: Request, res: Response) => {
+    res.json({ ok: true });
+  });
+
+  app.use("/api", (_req: Request, res: Response) => {
+    res.status(404).json({ error: "API route not found." });
   });
 
   if (!isProduction) {
